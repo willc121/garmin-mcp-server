@@ -2,7 +2,9 @@
 
 Query your Garmin health data in plain English through Claude Desktop.
 
-**[Live Demo & Full Writeup →](https://willchung.io/garmin)**
+**[Live Demo & Full Writeup →](https://willchung.io/garmin_mcp)**
+
+It reads live from Garmin, so there's no export to wait for and no database to keep up to date.
 
 ## Quick Start
 
@@ -10,17 +12,38 @@ Query your Garmin health data in plain English through Claude Desktop.
 
 - Node.js 18+
 - Claude Desktop
-- Garmin data in Supabase
+- A Garmin Connect account
 
-### Install
+### 1. Get your Garmin key
+
+Garmin opened a Personal API in October 2026. It's read-only and only covers your own data.
+
+- Go to [Personal API Key](https://connect.garmin.com/app/settings/personalApiToken) in Garmin Connect
+- Select **Create Key** and pick how long it lasts (30 days to a year)
+- Copy the key. Garmin only shows it once
+
+### 2. Save it
+
+Put the key, and nothing else, in `~/.config/garmin/connect-personal-api-key`. On a Mac, copy the key and run:
 ```bash
-git clone https://github.com/willc121/garmin-health-mcp-server.git
-cd garmin-health-mcp-server
+mkdir -p ~/.config/garmin
+pbpaste > ~/.config/garmin/connect-personal-api-key
+chmod 600 ~/.config/garmin/connect-personal-api-key
+```
+
+You can also set `GARMIN_PERSONAL_API_KEY`, which wins if you have both. [Garmin's own client](https://github.com/garmin/connect-personal-api-python) looks in the same two places.
+
+Treat the key like a password. Garmin's terms make it personal to you, for apps you run for yourself.
+
+### 3. Install
+```bash
+git clone https://github.com/willc121/garmin-mcp-server.git
+cd garmin-mcp-server
 npm install
 npm run build
 ```
 
-### Configure Claude Desktop
+### 4. Add it to Claude Desktop
 
 Add to your Claude Desktop config:
 
@@ -31,11 +54,7 @@ Add to your Claude Desktop config:
   "mcpServers": {
     "garmin": {
       "command": "node",
-      "args": ["/absolute/path/to/dist/index.js"],
-      "env": {
-        "SUPABASE_URL": "your-supabase-url",
-        "SUPABASE_ANON_KEY": "your-supabase-anon-key"
-      }
+      "args": ["/absolute/path/to/garmin-mcp-server/dist/index.js"]
     }
   }
 }
@@ -47,13 +66,13 @@ Restart Claude Desktop. The Garmin connector should appear in your connectors me
 
 | Tool | Description |
 |------|-------------|
-| `get_health_summary` | Overview of all health data |
-| `get_vo2max` | VO2 max history and trends |
-| `get_activities` | Activity breakdown by type |
-| `get_sleep` | Sleep statistics |
-| `get_race_predictions` | Predicted race times |
+| `get_health_summary` | Headline numbers from everything below |
+| `get_activities` | Workouts by type and by year, plus single workouts and the longest ones |
+| `get_training_load` | The last 7 days against the average week of the last 4 |
+| `get_hrv` | Overnight HRV against your usual range |
+| `get_sleep` | Hours, sleep score and trend |
+| `get_vo2max` | VO2 max history and trends for running and cycling |
 | `get_heart_rate_zones` | Personalized HR training zones |
-| `get_training_load` | Acute/chronic workload ratio |
 
 ## Example Queries
 ```
@@ -63,46 +82,34 @@ What's my VO2 max?
 Am I overtraining?
 ```
 ```
+How did my marathon go?
+```
+```
 Compare my running vs cycling this year
 ```
+```
+How has what I do changed over the years?
+```
 
-## Getting Your Garmin Data
+## Your Data
 
-### 1. Request your data export
-
-- Go to [Garmin Account Management](https://www.garmin.com/account)
-- Navigate to Account Settings → Data Management
-- Click "Export Your Data" and request all data
-- [Full instructions →](https://support.garmin.com/en-US/?faq=q22kMdCbU23NUT2Wmspz16)
-
-### 2. Wait for the email
-
-Garmin sends a download link within 48 hours. The export can be several GB depending on how long you've been tracking.
-
-### 3. Download and extract
-
-You'll get a zip with JSON files for activities, sleep, VO2 max, heart rate, and more.
-
-### 4. Load into a database
-
-The raw export is too large to query directly (mine was 9 years of data), so I loaded it into **Supabase** (free tier works fine).
-
-You'll need these tables:
-- `vo2_max` — VO2 max readings by date and sport
-- `activities` — Activity records with type, duration, distance, HR
-- `sleep_summary` — Aggregated sleep stats
-- `race_predictions` — Garmin's predicted race times
-- `heart_rate_zones` — HR zone boundaries
-- `training_load` — Daily training load metrics
-
-I wrote Python scripts to parse the Garmin JSON and insert into Supabase. Happy to share if there's interest — open an issue.
+- Your key only ever goes to Garmin, and nothing is saved to disk.
+- Claude sees the numbers it needs to answer you. GPS, place names and workout titles are left out.
+- When Garmin has no data for something, the answer says so instead of showing a zero.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---------|-----|
 | Connector doesn't appear | Check JSON syntax, use absolute path, fully restart Claude |
-| Connection errors | Verify Supabase credentials |
+| Garmin didn't accept the API key | It has probably expired. Create a new one and save it over the old one |
+| My last workout is missing | Sync your watch. Recent days are checked again every 5 minutes |
+| It says it isn't finished yet | Garmin only answers 100 requests a minute, and years of sleep need more. Ask again and it carries on |
+| No race predictions | Garmin's API doesn't offer them |
+
+## Tests
+
+`npm test` runs against a fake Garmin with made-up data, so you don't need a key.
 
 ## License
 
